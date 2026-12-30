@@ -14,3 +14,9 @@ Drag from your stone to aim, release to throw. Choose a shot call (draw / guard 
 - Elastic stone collisions, late curl as the stone slows, AI skip that draws, guards and calls takeouts.
 
 MIT — see LICENSE.
+
+![make.fun](https://make.fun/badge/best-curling-game-20261228-2125.svg)
+![rank](https://make.fun/badge/best-curling-game-20261228-2125/6667KK/makefun-curling-game/rank.svg)
+![reward](https://make.fun/badge/best-curling-game-20261228-2125/6667KK/makefun-curling-game/reward.svg)
+
+Bounty: https://make.fun/bounty/best-curling-game-20261228-2125
