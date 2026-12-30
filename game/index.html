@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Granite Lantern — Curling vs the Night Skip</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071522;color:#eaf6ff;font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+h1{margin:14px 0 2px;font-size:30px;letter-spacing:.06em}h1 span{color:#ffb454}
+.sub{opacity:.75;font-style:italic;margin-bottom:10px}
+#wrap{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+canvas{background:linear-gradient(180deg,#dff3ff,#bfe6fb 60%,#a8dcf7);border-radius:14px;box-shadow:0 18px 50px #0009;cursor:crosshair}
+#panel{width:250px;background:#0d2438;border:1px solid #24506e;border-radius:14px;padding:14px}
+#panel h2{margin:0 0 8px;font-size:18px}.row{display:flex;justify-content:space-between;margin:5px 0}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
+button{background:#ffb454;border:0;border-radius:9px;padding:9px 14px;font-weight:700;cursor:pointer;width:100%;margin-top:8px}
+button:hover{background:#ffc478}select{width:100%;padding:7px;border-radius:8px;margin:4px 0}
+#msg{min-height:44px;font-style:italic;color:#ffe1ae}
+.meter{height:10px;background:#12344d;border-radius:6px;overflow:hidden}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#57d9a3,#ffd166,#ff6b6b)}
+small{opacity:.7;line-height:1.45;display:block;margin-top:8px}
+</style></head><body>
+<h1>GRANITE <span>LANTERN</span></h1><div class="sub">Four ends against the Night Skip. Sweep hard, curl late, steal the house.</div>
+<div id="wrap"><canvas id="cv" width="520" height="760"></canvas>
+<div id="panel"><h2>Scoreboard</h2>
+<div class="row"><span><i class="dot" style="background:#e63946"></i>You (Red)</span><b id="ps">0</b></div>
+<div class="row"><span><i class="dot" style="background:#1d6fd1"></i>Night Skip</span><b id="cs">0</b></div>
+<div class="row"><span>End</span><b id="end">1 / 4</b></div>
+<div class="row"><span>Stones left</span><b id="left">4 – 4</b></div>
+<div class="row"><span>Hammer</span><b id="hammer">You</b></div>
+<p id="msg">Drag from your stone to aim. Release to throw. Hold SPACE while it slides to sweep.</p>
+<label>Shot call</label><select id="call"><option value="draw">Draw — settle in the house</option><option value="guard">Guard — park in front</option><option value="takeout">Takeout — knock theirs out</option></select>
+<label>Handle (curl)</label><select id="handle"><option value="-1">In-turn (curls left)</option><option value="1">Out-turn (curls right)</option></select>
+<label>Power</label><div class="meter"><i id="power"></i></div>
+<button id="restart">New match</button>
+<small>Rules: alternate 4 stones each end. Closest stone scores 1 per stone nearer than the rival's best. Scoring side throws first next end; the other keeps the hammer. Sweeping cuts friction and straightens curl. Stones stopping before the hog line or leaving the sheet are removed. Free guard zone: opponent guards can't be removed before the 4th stone of the end.</small>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const W=520,H=760,house={x:260,y:150},R=17;
+let stones=[],turn='P',end=1,score={P:0,C:0},thrown={P:0,C:0},hammer='P',first='P',moving=null,aim=null,sweep=false,over=false,msg='';
+const $=id=>document.getElementById(id);
+function say(s){$('msg').textContent=s}
+function reset(match=true){stones=[];thrown={P:0,C:0};if(match){end=1;score={P:0,C:0};hammer='P';first='P'}turn=first;moving=null;over=false;update();say(first==='P'?'Your stone. Drag to aim, release to throw.':'Night Skip opens the end…');if(turn==='C')setTimeout(cpu,900)}
+function update(){$('ps').textContent=score.P;$('cs').textContent=score.C;$('end').textContent=Math.min(end,4)+' / 4';$('left').textContent=(4-thrown.P)+' – '+(4-thrown.C);$('hammer').textContent=hammer==='P'?'You':'Night Skip'}
+function draw(){
+ x.clearRect(0,0,W,H);
+ // ice texture + lines
+ x.strokeStyle='#ffffff88';for(let i=0;i<26;i++){x.beginPath();x.moveTo((i*67)%W,0);x.lineTo((i*67+40)%W,H);x.stroke()}
+ x.strokeStyle='#2b6ea8';x.lineWidth=3;x.beginPath();x.moveTo(40,0);x.lineTo(40,H);x.moveTo(W-40,0);x.lineTo(W-40,H);x.stroke();
+ x.strokeStyle='#e63946';x.beginPath();x.moveTo(40,300);x.lineTo(W-40,300);x.stroke(); // hog line
+ x.fillStyle='#2b6ea8';x.font='13px Georgia';x.fillText('HOG LINE',44,292);
+ x.strokeStyle='#2b6ea855';x.beginPath();x.moveTo(house.x,0);x.lineTo(house.x,H);x.stroke();
+ // house rings
+ [[120,'#1d6fd1'],[86,'#fff'],[52,'#e63946'],[22,'#fff']].forEach(([r,c])=>{x.fillStyle=c;x.beginPath();x.arc(house.x,house.y,r,0,7);x.fill()});
+ x.fillStyle='#ffb454';x.beginPath();x.arc(house.x,house.y,6,0,7);x.fill();
+ // hack
+ x.fillStyle='#12344d';x.fillRect(house.x-26,H-58,52,10);
+ // aim arrow
+ if(aim&&!moving){x.strokeStyle='#ffb454';x.lineWidth=4;x.setLineDash([8,6]);x.beginPath();x.moveTo(house.x,H-80);x.lineTo(aim.x,aim.y);x.stroke();x.setLineDash([])}
+ stones.forEach(s=>{x.save();x.shadowColor='#0006';x.shadowBlur=6;x.shadowOffsetY=3;
+  x.fillStyle='#8d99ae';x.beginPath();x.arc(s.x,s.y,R,0,7);x.fill();
+  x.fillStyle=s.team==='P'?'#e63946':'#1d6fd1';x.beginPath();x.arc(s.x,s.y,R-5,0,7);x.fill();
+  x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(s.x,s.y,6,s.rot,s.rot+4);x.stroke();x.restore()});
+ if(!moving&&turn==='P'&&!over){x.globalAlpha=.85;x.fillStyle='#8d99ae';x.beginPath();x.arc(house.x,H-80,R,0,7);x.fill();x.fillStyle='#e63946';x.beginPath();x.arc(house.x,H-80,R-5,0,7);x.fill();x.globalAlpha=1}
+ if(sweep&&moving){x.fillStyle='#12344d';x.font='bold 20px Georgia';x.fillText('SWEEP! SWEEP!',180,H-24)}
+ if(over){x.fillStyle='#071522cc';x.fillRect(0,H/2-90,W,180);x.fillStyle='#ffb454';x.font='bold 34px Georgia';x.textAlign='center';
+  x.fillText(score.P>score.C?'YOU WIN THE LANTERN':score.P<score.C?'THE NIGHT SKIP WINS':'A DRAWN MATCH',W/2,H/2-14);
+  x.fillStyle='#fff';x.font='22px Georgia';x.fillText(score.P+' — '+score.C,W/2,H/2+26);x.textAlign='left'}
+}
+function throwStone(team,angle,power,handle){
+ const s={x:house.x,y:H-80,vx:Math.sin(angle)*power,vy:-Math.cos(angle)*power,team,handle,rot:0,guard:false};
+ stones.push(s);thrown[team]++;moving=s;update();return s}
+function physics(){
+ if(moving){
+  const sp=Math.hypot(moving.vx,moving.vy);
+  if(sp>0){const fr=sweep?0.055:0.11,ns=Math.max(0,sp-fr);
+   moving.vx*=ns/sp;moving.vy*=ns/sp;
+   moving.vx+=moving.handle*(sweep?0.004:0.011)*(sp<3?1.6:0.7); // late curl
+   moving.rot+=moving.handle*0.05}
+  moving.x+=moving.vx;moving.y+=moving.vy;
+  // collisions (elastic, equal mass)
+  stones.forEach(o=>{if(o===moving)return;const dx=o.x-moving.x,dy=o.y-moving.y,d=Math.hypot(dx,dy);
+   if(d<2*R&&d>0){const nx=dx/d,ny=dy/d,p=(moving.vx-o.vx)*nx+(moving.vy-o.vy)*ny;
+    if(p>0){const totalThrown=thrown.P+thrown.C;
+     if(totalThrown<=4&&o.team!==moving.team&&o.y>house.y+52&&o.y<300){/* free guard: bounce off */}
+     else{moving.vx-=p*nx;moving.vy-=p*ny;o.vx+=p*nx;o.vy+=p*ny}
+     const push=(2*R-d)/2;moving.x-=nx*push;moving.y-=ny*push;o.x+=nx*push;o.y+=ny*push}}});
+  stones.forEach(o=>{if(o!==moving&&(o.vx||o.vy)){o.x+=o.vx;o.y+=o.vy;o.vx*=0.985;o.vy*=0.985;if(Math.hypot(o.vx,o.vy)<0.05){o.vx=o.vy=0}}});
+  if(sp<0.06&&stones.every(o=>!o.vx&&!o.vy))settle();
+ }
+ draw();requestAnimationFrame(physics)}
+function settle(){
+ // remove out / short stones
+ stones=stones.filter(s=>s.x>40&&s.x<W-40&&s.y>house.y-140&&s.y<300);
+ moving=null;update();
+ if(thrown.P>=4&&thrown.C>=4)return scoreEnd();
+ turn=turn==='P'?'C':'P';
+ if(turn==='C'){say('Night Skip is reading the ice…');setTimeout(cpu,1000)}
+ else say('Your stone. '+(4-thrown.P)+' left this end.')}
+function scoreEnd(){
+ const d=s=>Math.hypot(s.x-house.x,s.y-house.y);
+ const inHouse=stones.filter(s=>d(s)<=120+R).sort((a,b)=>d(a)-d(b));
+ let pts=0,winner=null;
+ if(inHouse.length){winner=inHouse[0].team;const bestOther=Math.min(...stones.filter(s=>s.team!==winner).map(d),1e9);
+  pts=inHouse.filter(s=>s.team===winner&&d(s)<bestOther).length;score[winner]+=pts}
+ say(winner?('End '+end+': '+(winner==='P'?'You score ':'Night Skip scores ')+pts+'.'):'End '+end+': blank end, no score.');
+ end++;update();
+ if(end>4){over=true;say('Match over. Press New match to play again.');return}
+ first=winner||first;hammer=first==='P'?'C':'P';
+ setTimeout(()=>reset(false),2200)}
+function cpu(){
+ if(over||moving)return;
+ const d=s=>Math.hypot(s.x-house.x,s.y-house.y);
+ const mine=stones.filter(s=>s.team==='C'),theirs=stones.filter(s=>s.team==='P').sort((a,b)=>d(a)-d(b));
+ let tx=house.x+(Math.random()*40-20),ty=house.y+(Math.random()*36-18),power=8.55;
+ const lastStone=thrown.C===3;
+ if(theirs.length&&d(theirs[0])<90&&(lastStone||Math.random()<0.55)){tx=theirs[0].x;ty=theirs[0].y;power=10.6;say('Night Skip calls the takeout!')}
+ else if(mine.length&&d(mine.sort((a,b)=>d(a)-d(b))[0])<70&&Math.random()<0.5){tx=house.x+(Math.random()*30-15);ty=house.y+105;power=7.7;say('Night Skip guards the house.')}
+ else say('Night Skip draws toward the button…');
+ const dx=tx-house.x,dy=(H-80)-ty,angle=Math.atan2(dx,dy);
+ throwStone('C',angle+(Math.random()*0.012-0.006),power+(Math.random()*0.24-0.12),Math.random()<0.5?-1:1)}
+// input: drag = aim vector from stone; power from drag length
+let dragStart=null;
+cv.addEventListener('pointerdown',e=>{if(turn!=='P'||moving||over)return;const r=cv.getBoundingClientRect();dragStart={x:e.clientX-r.left,y:e.clientY-r.top}});
+cv.addEventListener('pointermove',e=>{if(!dragStart)return;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+ aim={x:house.x+(mx-house.x)*1.6,y:(H-80)+(my-(H-80))*1.6};
+ const len=Math.hypot(mx-house.x,my-(H-80));$('power').style.width=Math.min(100,len/3.4)+'%';});
+cv.addEventListener('pointerup',e=>{if(!dragStart)return;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+ const dx=mx-house.x,dy=(H-80)-my,len=Math.hypot(dx,dy);dragStart=null;aim=null;$('power').style.width='0';
+ if(len<25){say('Too soft — drag further up the sheet.');return}
+ const call=$('call').value;let power=5.4+len/42;
+ if(call==='guard')power*=0.9;if(call==='takeout')power*=1.22;
+ throwStone('P',Math.atan2(dx,Math.max(dy,40)),Math.min(power,12.5),parseInt($('handle').value));
+ say(call==='takeout'?'Takeout weight! Hold SPACE to sweep.':'Stone away — hold SPACE to sweep it home.')});
+addEventListener('keydown',e=>{if(e.code==='Space'){sweep=true;e.preventDefault()}});
+addEventListener('keyup',e=>{if(e.code==='Space')sweep=false});
+$('restart').onclick=()=>reset(true);
+reset(true);physics();
+</script></body></html>
