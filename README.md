@@ -19,4 +19,4 @@ MIT — see LICENSE.
 ![rank](https://make.fun/badge/best-curling-game-20261228-2125/6667KK/makefun-curling-game/rank.svg)
 ![reward](https://make.fun/badge/best-curling-game-20261228-2125/6667KK/makefun-curling-game/reward.svg)
 
-Bounty: https://make.fun/bounty/best-curling-game-20261228-2125
+[View this bounty on make.fun](https://make.fun/bounty/best-curling-game-20261228-2125)
